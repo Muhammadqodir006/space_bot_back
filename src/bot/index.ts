@@ -265,7 +265,7 @@ export function createBot() {
         await runSearch(ctx, q);
     });
 
-    bot.command("oy", (ctx) => ctx.reply(moonReport()));
+    bot.command("moon", (ctx) => ctx.reply(moonReport()));
 
     bot.command("meteor", (ctx) => ctx.reply(meteorReport()));
 
@@ -276,7 +276,7 @@ export function createBot() {
                 "/apod 2024-05-12 - o'sha kundagi rasm\n" +
                 "/settings - obuna mavzularini tanlash\n" +
                 "/search qora tuynuk - kosmik arxivdan qidirish\n" +
-                "/oy - Oyfazasi va chiqish/botish vaqti\n" +
+                "/moon - Oyfazasi va chiqish/botish vaqti\n" +
                 "/meteor - meteor yomgirlari taqvimi\n"  
         ),
     );

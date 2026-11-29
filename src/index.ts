@@ -3,10 +3,12 @@ import cors from "cors";
 import { env } from "./config/env";
 import { connectDb, disconnectDb } from "./db/prisma";
 import { healthRouter } from "./routes/health";
-import { createBot } from "./bot";
 import { feedRouter } from "./routes/feed";
+import { createBot } from "./bot";
+import { setupCommands } from "./bot/commands";
 import { setupJobs } from "./cron";
 
+// Prisma BigInt (telegramId) ni JSON'ga o'tkazish uchun
 (BigInt.prototype as unknown as { toJSON: () => string }).toJSON = function () {
   return this.toString();
 };
@@ -27,10 +29,16 @@ async function main() {
   // Bot (hozircha long polling, productionda webhook'ga o'tamiz)
   let bot: ReturnType<typeof createBot> | null = null;
   if (env.BOT_TOKEN) {
-    bot = createBot();
-    setupJobs(bot);
-    bot.start({
-      onStart: (me) => console.log(`🤖 Bot ishga tushdi: @${me.username}`),
+    const b = createBot();
+    bot = b;
+    setupJobs(b);
+    b.start({
+      onStart: (me) => {
+        console.log(`🤖 Bot ishga tushdi: @${me.username}`);
+        setupCommands(b)
+          .then(() => console.log("✅ Buyruqlar menyusi o'rnatildi"))
+          .catch((err) => console.warn("Buyruqlar menyusi o'rnatilmadi:", err.message));
+      },
     });
   } else {
     console.warn("⚠️ BOT_TOKEN yo'q, bot ishga tushmadi");
