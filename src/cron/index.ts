@@ -12,7 +12,7 @@ type JobName = "apod" | "meteor" | "moon";
 const JOB_NAMES: JobName[] = ["apod", "meteor", "moon"];
 
 async function notifyAdmins(bot: Bot, text: string) {
-    for (const id of env.adminId) {
+    for (const id of env.adminIds) {
         try {
             await bot.api.sendMessage(Number(id), text);
         } catch {
@@ -102,7 +102,8 @@ export async function runJob(bot: Bot, name: JobName, onlyChatId?: number): Prom
 export function setupJobs(bot: Bot) {
     // Faqat adminlar uchun: /run apod | /run apod me
     bot.command("run", async (ctx) => {
-        if (!ctx.from || !env.adminId.includes(BigInt(ctx.from.id))) return;
+        console.log("🛠 /run keldi:", ctx.from?.id, "adminlar:", env.adminIds);
+        if (!ctx.from || !env.adminIds.includes(BigInt(ctx.from.id))) return;
 
         const [name, mode] = ctx.match.toString().trim().split(/\s+/);
         if (!JOB_NAMES.includes(name as JobName)) {

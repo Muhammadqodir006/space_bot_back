@@ -281,18 +281,13 @@ export function createBot() {
         ),
     );
 
-    // Barcha buyruqlardan KEYIN: "/search" dan keyingi oddiy matn qidiruv so'rovi
-    bot.on("message:text", async (ctx, next) => {
-        const id = ctx.from.id;
-        if (!awaitingSearch.has(id)) {
-            await next();
-            return;
-
-        };
-
-        awaitingSearch.delete(id);
-        await runSearch(ctx, ctx.message.text.trim());
-    });
+    bot.on("message:text").filter(
+        (ctx) => awaitingSearch.has(ctx.from.id),
+        async (ctx) => {
+            awaitingSearch.delete(ctx.from.id);
+            await runSearch(ctx, ctx.message.text.trim());
+        },
+    );
 
     // Foydalanuvchi botni bloklasa / qayta yoqsa (bu yerda javob yozilmaydi)
     bot.on("my_chat_member", async (ctx) => {

@@ -7,7 +7,7 @@ const schema = z.object({
     DATABASE_URL: z.string().min(1, "DATABASE_URL kerak"),
 
     BOT_TOKEN: z.string().optional(),
-    ADMIN_ID: z.string().default(""),
+    ADMIN_IDS: z.string().default(""),
 
     NASA_API_KEY: z.string().default("DEMO_KEY"),
 
@@ -26,7 +26,7 @@ if (!parsed.success) {
 
 export const env = {
     ...parsed.data,
-    adminId: parsed.data.ADMIN_ID.split(",")
+    adminIds: parsed.data.ADMIN_IDS.split(",")
     .map((s) => s.trim())
     .filter(Boolean)
     .map((s) => BigInt(s)),
