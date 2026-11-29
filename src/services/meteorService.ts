@@ -97,3 +97,20 @@ export function meteorReport(now: Date = new Date()): string {
         "Kuzatish uchun: shahar chirog'idan uzoqroq, qorong'i joyda, tungi soat 1-5 oralig'ida eng yaxshi ko'rinadi."
     );
 }
+
+export function meteorReminder(now: Date = new Date()): {key: string; text: string} | null {
+    const today = todayKey(now);
+    for(const s of SHOWERS) {
+        const peak = nextPeak(s, today);
+        const n = Math.round((peak - today) / DAY);
+        if(n !== 3 && n !== 0) continue;
+        const when = n === 0 ? "Bugun kechasi" : `${fmtDay(peak)} kuni (3 kundan keyin)`;
+        const text = 
+        `🌠 ${s.name} meteor yomg'iri cho'qqisi: ${when}!\n\n` +
+        `Soatiga ~${s.zhr} tagacha meteor ko'rish mumkin.\n` +
+        `${moonNote(peak)}\n\n` +
+        "Eng yaxshi vaqt: tungi soat 1-5 oralig'ida, shahar chirog'idan uzoqda. Batafsil: /meteor";
+    return {key: `${s.name}|${new Date(peak).toISOString().slice(0, 10)}|${n}`, text};
+    }
+    return null;
+}

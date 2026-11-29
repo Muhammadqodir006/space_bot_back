@@ -7,6 +7,7 @@ import { getApod } from "../services/apodService";
 import { searchByUzbekQuery, searchImages } from "../services/imageLibraryService";
 import { moonReport } from "../services/moonService";
 import { meteorReport } from "../services/meteorService";
+import { NextFunction } from "express";
 
 async function settingsKeyboard(userId: number) {
     const active = new Set(await getUserTopics(userId));
@@ -281,9 +282,13 @@ export function createBot() {
     );
 
     // Barcha buyruqlardan KEYIN: "/search" dan keyingi oddiy matn qidiruv so'rovi
-    bot.on("message:text", async (ctx) => {
+    bot.on("message:text", async (ctx, next) => {
         const id = ctx.from.id;
-        if (!awaitingSearch.has(id)) return;
+        if (!awaitingSearch.has(id)) {
+            await next();
+            return;
+
+        };
 
         awaitingSearch.delete(id);
         await runSearch(ctx, ctx.message.text.trim());

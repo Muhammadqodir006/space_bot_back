@@ -5,8 +5,8 @@ import { connectDb, disconnectDb } from "./db/prisma";
 import { healthRouter } from "./routes/health";
 import { createBot } from "./bot";
 import { feedRouter } from "./routes/feed";
+import { setupJobs } from "./cron";
 
-// Prisma BigInt (telegramId) ni JSON'ga o'tkazish uchun
 (BigInt.prototype as unknown as { toJSON: () => string }).toJSON = function () {
   return this.toString();
 };
@@ -28,6 +28,7 @@ async function main() {
   let bot: ReturnType<typeof createBot> | null = null;
   if (env.BOT_TOKEN) {
     bot = createBot();
+    setupJobs(bot);
     bot.start({
       onStart: (me) => console.log(`🤖 Bot ishga tushdi: @${me.username}`),
     });
