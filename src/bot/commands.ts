@@ -8,6 +8,7 @@ const BASE_COMMANDS = [
     { command: "moon", description: "Oy fazasi va chiqish/botish vaqti" },
     { command: "meteor", description: "Meteor yomg'irlari taqvimi" },
     { command: "settings", description: "Xabar mavzularini tanlash" },
+    { command: "feedback", description: "Fikr bildirish"},
     { command: "help", description: "Yordam" },
 ];
 
@@ -19,7 +20,10 @@ async function setupCommandsOnce(bot: Bot) {
     for (const id of env.adminIds) {
         try {
             await bot.api.setMyCommands(
-                [...BASE_COMMANDS, { command: "run", description: "Admin: xabarlarni qo'lda yuborish" }],
+                [...BASE_COMMANDS, { command: "run", description: "Admin: xabarlarni qo'lda yuborish" },
+                    {command: "usage", description: "Admin: foydalanish statistikasi"},
+                    { command: "feedbacks", description: "Admin: oxirgi fikrlar"},
+                ],
                 { scope: { type: "chat", chat_id: Number(id) } },
             );
         } catch (err) {

@@ -83,3 +83,24 @@ model Favorite {
 
     @@unique([userId, externalId, source])
 }
+
+model Feedback {
+    id         Int      @id @default(autoincrement())
+    telegramId BigInt
+    username   String?
+    firstName  String?
+    text       String
+    createdAt  DateTime @default(now())
+
+    @@index([createdAt])
+}
+
+model UsageLog {
+    id         Int      @id @default(autoincrement())
+    telegramId BigInt
+    action     String  
+    createdAt  DateTime @default(now())
+
+    @@index([action, createdAt])
+    @@index([createdAt])
+}
