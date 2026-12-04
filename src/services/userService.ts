@@ -32,7 +32,7 @@ export async function upsertTelegramUser(from: TgUser) {
             firstName: from.first_name,
             username: from.username,
             languageCode: from.language_code,
-            isAdmin: env.adminId.includes(telegramId),
+            isAdmin: env.adminIds.includes(telegramId),
         },
     });
     return {user, isNew: true};

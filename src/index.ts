@@ -4,7 +4,7 @@ import { env } from "./config/env";
 import { connectDb, disconnectDb } from "./db/prisma";
 import { healthRouter } from "./routes/health";
 import { feedRouter } from "./routes/feed";
-import { createBot } from "./bot";
+import { createBot, registerFallback} from "./bot";
 import { setupCommands } from "./bot/commands";
 import { setupJobs } from "./cron";
 
@@ -32,6 +32,7 @@ async function main() {
     const b = createBot();
     bot = b;
     setupJobs(b);
+    registerFallback(b);
     b.start({
       onStart: (me) => {
         console.log(`🤖 Bot ishga tushdi: @${me.username}`);
