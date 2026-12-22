@@ -364,7 +364,7 @@ export function createBot() {
         await runSearch(ctx, q);
     });
 
-    bot.command("oy", (ctx) => ctx.reply(moonReport()));
+    bot.command("moon", (ctx) => ctx.reply(moonReport()));
     bot.hears(MENU.oy, (ctx) => ctx.reply(moonReport()));
 
     bot.command("meteor", (ctx) => ctx.reply(meteorReport()));
@@ -388,7 +388,7 @@ export function createBot() {
                 "/apod - bugungi kosmik rasm\n" +
                 "/apod 2024-05-12 - o'sha kundagi rasm\n" +
                 "/search qora tuynuk - kosmik arxivdan qidirish\n" +
-                "/oy - Oy fazasi va chiqish/botish vaqti\n" +
+                "/moon - Oy fazasi va chiqish/botish vaqti\n" +
                 "/meteor - meteor yomg'irlari taqvimi\n" +
                 "/settings - obuna mavzularini tanlash\n" +
                 "/feedback - fikr bildirish",

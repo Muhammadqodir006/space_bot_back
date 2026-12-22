@@ -70,7 +70,7 @@ async function fetchList(): Promise<NewApodItem[]> {
 }
 
 
-export async function fetchApodFromNasa(date: string): Promise<NasaApod> {
+export async function fetchApodfromNasa(date: string): Promise<NasaApod> {
     const items = await fetchList();
     const item = items.find((i) => i.date === date);
 

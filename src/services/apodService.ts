@@ -1,6 +1,6 @@
 import type { ApodCache } from "@prisma/client";
 import { prisma } from "../db/prisma";
-import { fetchApodFromNasa, type NasaApod } from "./nasaService";
+import { fetchApodfromNasa, type NasaApod } from "./nasaService";
 import { translateText } from "./translationService";
 
 export function todayInEastern(): string {
@@ -28,7 +28,7 @@ async function load(date: string): Promise<ApodCache> {
     }
 
     if (!row) {
-        const nasa = await fetchApodFromNasa(date);
+        const nasa = await fetchApodfromNasa(date);
 
         if (isPlaceholder(nasa)) {
             throw new Error("APOD hali tayyor emas (NASA logotip qaytardi)");
