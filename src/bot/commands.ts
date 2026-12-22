@@ -1,10 +1,12 @@
 import type { Bot } from "grammy";
 import { env } from "../config/env";
+import { describe } from "node:test";
 
 const BASE_COMMANDS = [
     { command: "start", description: "Botni boshlash" },
     { command: "apod", description: "Bugungi kosmik rasm" },
     { command: "search", description: "Kosmik arxivdan rasm qidirish" },
+    {command: "discover", description: "Kosmik obyektlarni kashf qilish"},
     { command: "moon", description: "Oy fazasi va chiqish/botish vaqti" },
     { command: "meteor", description: "Meteor yomg'irlari taqvimi" },
     { command: "settings", description: "Xabar mavzularini tanlash" },

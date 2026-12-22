@@ -9,11 +9,20 @@ import { searchByUzbekQuery, searchImages } from "../services/imageLibraryServic
 import { moonReport } from "../services/moonService";
 import { meteorReport } from "../services/meteorService";
 import { logUsage } from "../services/usageService";
+import {
+    DISCOVER_CATEGORIES,
+    describeUz,
+    isDiscoveryKey,
+    markSeen,
+    pickCandidates,
+    type DiscoveryKey
+} from "../services/discoverService";
 
 // ---------- Asosiy menyu ----------
 const MENU = {
     oy: "🌙 Oy",
     meteor: "🌠 Meteor",
+    discover: "🔭 Kashf qilish",
     search: "🔍 Qidiruv",
     apod: "🌌 Kunlik rasm",
     settings: "⚙️ Sozlamalar",
@@ -24,8 +33,9 @@ const MENU_TEXTS = new Set<string>(Object.values(MENU));
 
 const mainMenu = new Keyboard()
     .text(MENU.oy).text(MENU.meteor).row()
-    .text(MENU.search).text(MENU.apod).row()
-    .text(MENU.settings).text(MENU.feedback)
+    .text(MENU.discover).text(MENU.search).row()
+    .text(MENU.apod).text(MENU.settings).row()
+    .text(MENU.feedback)
     .resized();
 
 // ---------- Yordamchilar ----------
@@ -210,6 +220,55 @@ async function sendApod(ctx: Context, date?: string) {
     }
 }
 
+function discoverKeyboard() {
+    const kb = new InlineKeyboard();
+    DISCOVER_CATEGORIES.forEach((c, i) => {
+        kb.text(c.label, `disc:${c.key}`);
+        if (i % 2 === 1) kb.row();
+    });
+    return kb;
+}
+
+async function sendDiscoverMenu(ctx: Context) {
+    await ctx.reply(
+        "🔭 Nimani ko'rishni xohlaysiz?\nBirini tanlang, men rasm va qisqa tushuntirish yuboraman:",
+        { reply_markup: discoverKeyboard()},
+    )
+}
+
+async function sendDiscover(ctx: Context, key: DiscoveryKey) {
+    if (!ctx.from) return;
+    try {
+        await ctx.replyWithChatAction("upload_photo");
+
+        const candidates = await pickCandidates(ctx.from.id, key, 4);
+        for (const item of candidates) {
+            const file = await downloadImage([item.mediumUrl, item.thumbUrl]);
+            if (!file) continue;
+
+            const {title, body} = await describeUz(item);
+            const caption = `🔭 ${title}${body ? `\n\n${body}` : ""}`.slice(0, 1000);
+
+            await ctx.replyWithPhoto(file, {
+                caption,
+                reply_markup: new InlineKeyboard()
+                    .text("➡️ Keyingisi", `disc:${key}`)
+                    .row()
+                    .text("🔙 Kategoriyalar", "disc_menu"),
+            });
+            markSeen(ctx.from.id, key, item.id);
+            return;
+        }
+
+        await ctx.reply("Hozir rasm topilmadi, boshqa kategoriyani sinab ko'ring", {
+            reply_markup: discoverKeyboard(),
+        });
+    }catch (err) {
+        console.error("Kashf xatosi: ", err);
+        await ctx.reply("Hozir olib bo'lmadi, birozdan so'ng urinib ko'ring");
+    }
+}
+
 // ---------- Sozlamalar ----------
 const SETTINGS_TEXT = "Qaysi mavzulardan xabar olishni xohlaysiz?\nBosib yoqing yoki o'chiring:";
 
@@ -370,6 +429,29 @@ export function createBot() {
     bot.command("meteor", (ctx) => ctx.reply(meteorReport()));
     bot.hears(MENU.meteor, (ctx) => ctx.reply(meteorReport()));
 
+    bot.command("discover", sendDiscoverMenu);
+    bot.hears(MENU.discover, sendDiscoverMenu);
+
+    bot.callbackQuery("disc_menu", async (ctx) => {
+        await ctx.answerCallbackQuery();
+        await sendDiscoverMenu(ctx);
+    });
+
+    bot.callbackQuery(/^disc:(.+)s/, async (ctx) => {
+        const key = ctx.match[1];
+        if (!isDiscoveryKey(key)) {
+            return ctx.answerCallbackQuery({ text: "Noma'lum kategoriya"});
+        }
+        await ctx.answerCallbackQuery();
+
+        try {
+            await ctx.editMessageReplyMarkup();
+        }catch {
+
+        }
+        await sendDiscover(ctx, key);
+    });
+
     // /feedback matn   -> darhol saqlanadi
     // /feedback        -> keyingi xabar fikr deb olinadi
     bot.command("feedback", async (ctx) => {
@@ -390,6 +472,7 @@ export function createBot() {
                 "/search qora tuynuk - kosmik arxivdan qidirish\n" +
                 "/moon - Oy fazasi va chiqish/botish vaqti\n" +
                 "/meteor - meteor yomg'irlari taqvimi\n" +
+                "/discover - sayyora, galaktika, yulduzlarmi kashf qilish" +
                 "/settings - obuna mavzularini tanlash\n" +
                 "/feedback - fikr bildirish",
             { reply_markup: mainMenu },
