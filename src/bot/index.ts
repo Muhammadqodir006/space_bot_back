@@ -437,7 +437,7 @@ export function createBot() {
         await sendDiscoverMenu(ctx);
     });
 
-    bot.callbackQuery(/^disc:(.+)s/, async (ctx) => {
+    bot.callbackQuery(/^disc:(.+)$/, async (ctx) => {
         const key = ctx.match[1];
         if (!isDiscoveryKey(key)) {
             return ctx.answerCallbackQuery({ text: "Noma'lum kategoriya"});
@@ -447,8 +447,9 @@ export function createBot() {
         try {
             await ctx.editMessageReplyMarkup();
         }catch {
-
+            // allaqachon o'zgargan bo'lishi mumkin
         }
+
         await sendDiscover(ctx, key);
     });
 
@@ -472,7 +473,7 @@ export function createBot() {
                 "/search qora tuynuk - kosmik arxivdan qidirish\n" +
                 "/moon - Oy fazasi va chiqish/botish vaqti\n" +
                 "/meteor - meteor yomg'irlari taqvimi\n" +
-                "/discover - sayyora, galaktika, yulduzlarmi kashf qilish" +
+                "/discover - sayyora, galaktika, yulduzlarni kashf qilish\n" +
                 "/settings - obuna mavzularini tanlash\n" +
                 "/feedback - fikr bildirish",
             { reply_markup: mainMenu },
