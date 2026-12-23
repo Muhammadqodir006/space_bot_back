@@ -110,60 +110,50 @@ const awaitingFeedback = new Set<number>(); // "/feedback" dan keyin matn kutilm
 
 // ---------- Qidiruv ----------
 async function runSearch(ctx: Context, q: string) {
+    if (!ctx.from) return;
     try {
         await ctx.replyWithChatAction("upload_photo");
 
-        const key = `${ctx.from?.id ?? 0}|${q.toLowerCase()}`;
-        let page = (progress.get(key) ?? 0) + 1;
-        let { items } = await searchByUzbekQuery(q, page, 5);
+        const key = `${ctx.from.id}|${q.toLowerCase()}`;
+        let page = progress.get(key) ?? 0;
+        let wrapped = false;
 
-        // Hammasi ko'rib bo'lingan bo'lsa, boshidan boshlaymiz
-        if (items.length === 0 && page > 1) {
-            await ctx.reply("Bu so'rov bo'yicha hammasini ko'rib chiqdingiz, boshidan boshlaymiz 🔄");
-            page = 1;
-            ({ items } = await searchByUzbekQuery(q, page, 5));
-        }
+        // Ochilmagan rasmni o'tkazib yuborish uchun bir necha marta urinamiz
+        for (let attempt = 0; attempt < 5; attempt++) {
+            page++;
+            const { items } = await searchByUzbekQuery(q, page, 1);
+            const item = items[0];
 
-        if (items.length === 0) {
-            await ctx.reply(`"${q}" bo'yicha hech narsa topilmadi. Boshqa so'z bilan urinib ko'ring!`);
+            if (!item) {
+                if (page === 1 || wrapped) {
+                    await ctx.reply(`"${q}" bo'yicha hech narsa topilmadi. Boshqa so'z bilan urinib ko'ring!`);
+                    return;
+                }
+                // Hammasi ko'rib bo'lingan: boshidan boshlaymiz
+                wrapped = true;
+                page = 0;
+                await ctx.reply("Bu so'rov bo'yicha hammasini ko'rib chiqdingiz, boshidan boshlaymiz 🔄");
+                continue;
+            }
+
+            if (progress.size > 5000) progress.clear(); // xotira to'lib ketmasin
+            progress.set(key, page);
+
+            const file = await downloadImage([item.mediumUrl, item.thumbUrl]);
+            if (!file) continue; // rasm ochilmasa, keyingisiga o'tamiz
+
+            const { title, body } = await describeUz(item);
+            const caption = `🔍 ${title}${body ? `\n\n${body}` : ""}`.slice(0, 1000);
+
+            lastQuery.set(ctx.from.id, q);
+            await ctx.replyWithPhoto(file, {
+                caption,
+                reply_markup: new InlineKeyboard().text("➡️ Keyingisi", "more"),
+            });
             return;
         }
 
-        if (progress.size > 5000) progress.clear(); // xotira to'lib ketmasin
-        progress.set(key, page);
-
-        // Rasmlarni parallel yuklab olamiz, ochilmaganlarini tashlaymiz
-        const downloaded = await Promise.all(
-            items.map(async (i) => ({
-                item: i,
-                file: await downloadImage([i.mediumUrl, i.thumbUrl]),
-            })),
-        );
-        const ready = downloaded.filter((d) => d.file !== null);
-
-        if (ready.length === 0) {
-            await ctx.reply(items.map((i) => `${i.title}\n${i.thumbUrl}`).join("\n\n"));
-        } else if (ready.length === 1) {
-            await ctx.replyWithPhoto(ready[0].file!, {
-                caption: ready[0].item.title.slice(0, 200),
-            });
-        } else {
-            await ctx.replyWithMediaGroup(
-                ready.map(({ item, file }) => ({
-                    type: "photo" as const,
-                    media: file!,
-                    caption: item.title.slice(0, 200),
-                })),
-            );
-        }
-
-        // To'liq sahifa kelgan bo'lsa, davomi bo'lishi mumkin
-        if (items.length === 5 && ctx.from) {
-            lastQuery.set(ctx.from.id, q);
-            await ctx.reply("Yana ko'rasizmi?", {
-                reply_markup: new InlineKeyboard().text("➡️ Yana 5 ta", "more"),
-            });
-        }
+        await ctx.reply("Hozir rasm ochilmadi, birozdan keyin qayta urinib ko'ring.");
     } catch (err) {
         console.error("Qidiruv xatosi: ", err);
         await ctx.reply("Qidirib bo'lmadi, birozdan keyin qayta urinib ko'ring.");
