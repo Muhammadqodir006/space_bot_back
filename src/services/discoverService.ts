@@ -1,31 +1,40 @@
-import {searchImages, type SpaceImage} from "./imageLibraryService";
+import { searchImages, type SpaceImage } from "./imageLibraryService";
 import { translateText } from "./translationService";
+import type { Lang } from "../config/i18n";
 
-export const DISCOVER_CATEGORIES = [
-    { key: "planets", label: "🪐 Sayyoralar", queries: ["jupiter planet", "saturn rings", "mars surface", "venus planet", "neptune uranus"]},
-    { key: "exoplanets", label: "🌍 Ekzoplanetalar", queries: ["exoplanet", "kepler exoplanet", "exoplanet artist concept"]},
-    { key: "galaxies", label: "🌌 Galaktikalar", queries: ["spiral galaxy", "andromeda galaxy", "galaxy hubble"]},
-    { key: "stars", label: "⭐ Yulduzlar", queries: ["star cluster", "supernova remnant", "red giant star", "star formation"]},
-    { key: "nebulae", label: "☁️ Tumanliklar", queries: ["nebula hubble", "planetary nebula", "orion nebula", "pillars of creation"]},
-    { key: "blackholes", label: "🕳 Qora tuynuklar", queries: ["black hole", "quasar", "event horizon telescope"]},
-    { key: "comets", label: "☄️ Kometa/asteroid", queries: ["comet", "asteroid", "meteor"]},
-    { key: "telescopes", label: "🔭 JWST va Hubble", queries: ["james webb space telescope", "hubble space telescope image", "chuntra x-ray" ]},
-] as const;
+type Labels = Record<Lang, string>;
 
-export type DiscoveryKey = (typeof DISCOVER_CATEGORIES)[number]["key"];
+export const DISCOVER_CATEGORIES: readonly {
+    key: string;
+    label: Labels;
+    queries: string[];
+}[] = [
+    { key: "planets", label: { uz: "🪐 Sayyoralar", ru: "🪐 Планеты", en: "🪐 Planets" }, queries: ["jupiter planet", "saturn rings", "mars surface", "venus planet", "neptune uranus"] },
+    { key: "exoplanets", label: { uz: "🌍 Ekzosayyoralar", ru: "🌍 Экзопланеты", en: "🌍 Exoplanets" }, queries: ["exoplanet", "kepler exoplanet", "exoplanet artist concept"] },
+    { key: "galaxies", label: { uz: "🌌 Galaktikalar", ru: "🌌 Галактики", en: "🌌 Galaxies" }, queries: ["spiral galaxy", "andromeda galaxy", "galaxy hubble"] },
+    { key: "stars", label: { uz: "⭐ Yulduzlar", ru: "⭐ Звёзды", en: "⭐ Stars" }, queries: ["star cluster", "supernova remnant", "red giant star", "star formation"] },
+    { key: "nebulae", label: { uz: "☁️ Tumanliklar", ru: "☁️ Туманности", en: "☁️ Nebulae" }, queries: ["nebula hubble", "planetary nebula", "orion nebula", "pillars of creation"] },
+    { key: "blackholes", label: { uz: "🕳 Qora tuynuklar", ru: "🕳 Чёрные дыры", en: "🕳 Black holes" }, queries: ["black hole", "quasar", "event horizon telescope"] },
+    { key: "comets", label: { uz: "☄️ Kometa/asteroid", ru: "☄️ Кометы и астероиды", en: "☄️ Comets & asteroids" }, queries: ["comet", "asteroid", "meteor"] },
+    { key: "telescopes", label: { uz: "🔭 JWST va Hubble", ru: "🔭 JWST и Hubble", en: "🔭 JWST & Hubble" }, queries: ["james webb space telescope", "hubble space telescope image", "chandra x-ray"] },
+];
+
+export type DiscoveryKey = string;
 
 export function isDiscoveryKey(k: string): k is DiscoveryKey {
     return DISCOVER_CATEGORIES.some((c) => c.key === k);
 }
 
-const listCache = new Map<DiscoveryKey, {at: number; items: SpaceImage[] }>();
+// ---------- Kategoriya ro'yxati (6 soat xotirada) ----------
+const listCache = new Map<string, { at: number; items: SpaceImage[] }>();
 const LIST_TTL = 6 * 60 * 60 * 1000;
 
 async function loadList(key: DiscoveryKey): Promise<SpaceImage[]> {
     const hit = listCache.get(key);
     if (hit && Date.now() - hit.at < LIST_TTL) return hit.items;
 
-    const cat = DISCOVER_CATEGORIES.find((c) => c.key === key)!;
+    const cat = DISCOVER_CATEGORIES.find((c) => c.key === key);
+    if (!cat) return [];
     const results = await Promise.allSettled(cat.queries.map((q) => searchImages(q, 1, 30)));
 
     const byId = new Map<string, SpaceImage>();
@@ -38,10 +47,11 @@ async function loadList(key: DiscoveryKey): Promise<SpaceImage[]> {
     }
 
     const items = [...byId.values()];
-    if (items.length > 0) listCache.set(key, { at: Date.now(), items});
+    if (items.length > 0) listCache.set(key, { at: Date.now(), items });
     return items;
 }
 
+// ---------- Foydalanuvchi nimani ko'rgan ----------
 const seen = new Map<string, Set<string>>();
 
 export async function pickCandidates(userId: number, key: DiscoveryKey, n = 4): Promise<SpaceImage[]> {
@@ -57,14 +67,15 @@ export async function pickCandidates(userId: number, key: DiscoveryKey, n = 4): 
     }
 
     let pool = list.filter((i) => !s!.has(i.id));
-    if ( pool.length === 0) {
+    if (pool.length === 0) {
+        s.clear();
         pool = list;
     }
 
     const copy = [...pool];
     for (let i = copy.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
-        [copy[i], copy[j]] = [copy[j], copy[i]]
+        [copy[i], copy[j]] = [copy[j], copy[i]];
     }
     return copy.slice(0, n);
 }
@@ -73,26 +84,28 @@ export function markSeen(userId: number, key: DiscoveryKey, id: string) {
     seen.get(`${userId}|${key}`)?.add(id);
 }
 
+// ---------- Tavsif ----------
 function shorten(text: string, max: number): string {
     const t = text.replace(/\s+/g, " ").trim();
     if (t.length <= max) return t;
     const cut = t.slice(0, max);
     const dot = cut.lastIndexOf(". ");
-    return dot > 150 ? cut.slice(0, dot + 1) : cut.trimEnd() + "...";
+    return dot > 150 ? cut.slice(0, dot + 1) : cut.trimEnd() + "…";
 }
 
-export async function describeUz(item: SpaceImage): Promise<{title: string; body: string}> {
+// Sarlavha + tavsifni foydalanuvchi tilida qaytaradi.
+// en: NASA asl matni (tarjima kerak emas). uz/ru: bitta so'rovda tarjima, keshlanadi.
+export async function describeItem(item: SpaceImage, lang: Lang): Promise<{ title: string; body: string }> {
     const desc = shorten(item.description ?? "", 450);
-    const src = desc ? `${item.title}\n\n${desc}` : item.title;
+    if (lang === "en") return { title: item.title, body: desc };
 
-    const tr = await translateText(src, "uz");
-    if (!tr) return {title: item.title, body: desc};
+    const src = desc ? `${item.title}\n\n${desc}` : item.title;
+    const tr = await translateText(src, lang);
+    if (!tr) return { title: item.title, body: desc }; // tarjima ishlamasa inglizcha
 
     const parts = tr.split(/\n+/).map((s) => s.trim()).filter(Boolean);
     if (parts.length === 1) {
-        return desc
-            ? { title: item.title, body: parts[0]}
-            : {title: parts[0], body: ""};
+        return desc ? { title: item.title, body: parts[0] } : { title: parts[0], body: "" };
     }
-    return { title: parts[0], body: parts.slice(1).join("\n\n")};
+    return { title: parts[0], body: parts.slice(1).join("\n\n") };
 }

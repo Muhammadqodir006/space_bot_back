@@ -2,49 +2,74 @@ import { Bot, Context, InlineKeyboard, InputFile, Keyboard } from "grammy";
 import { env } from "../config/env";
 import { prisma } from "../db/prisma";
 import { TOPICS, isTopic } from "../config/topics";
-import { setBlocked, touchUser, upsertTelegramUser } from "../services/userService";
+import {
+    ALL_MENU_TEXTS,
+    LANGS,
+    LANG_NAMES,
+    menuKeyOf,
+    menuLabel,
+    menuLabels,
+    t,
+    topicLabel,
+    type Lang,
+    type MenuKey,
+} from "../config/i18n";
+import { getUserLang, setBlocked, setUserLang, touchUser, upsertTelegramUser } from "../services/userService";
 import { getUserTopics, subscribe, toggleTopic } from "../services/subscriptionService";
-import { getApod } from "../services/apodService";
+import { apodTextFor, getApod } from "../services/apodService";
 import { searchByUzbekQuery, searchImages } from "../services/imageLibraryService";
 import { moonReport } from "../services/moonService";
 import { meteorReport } from "../services/meteorService";
 import { logUsage } from "../services/usageService";
 import {
     DISCOVER_CATEGORIES,
-    describeUz,
+    describeItem,
     isDiscoveryKey,
     markSeen,
     pickCandidates,
-    type DiscoveryKey
+    type DiscoveryKey,
 } from "../services/discoverService";
 
+// ---------- Til ----------
+function langOf(ctx: Context): Promise<Lang> {
+    if (!ctx.from) return Promise.resolve("uz");
+    return getUserLang(ctx.from.id, ctx.from.language_code);
+}
+
+function langKeyboard() {
+    const kb = new InlineKeyboard();
+    for (const l of LANGS) kb.text(LANG_NAMES[l], `lang:${l}`).row();
+    return kb;
+}
+
+async function sendLangMenu(ctx: Context) {
+    await ctx.reply("🌐 Tilni tanlang / Выберите язык / Choose a language:", {
+        reply_markup: langKeyboard(),
+    });
+}
+
 // ---------- Asosiy menyu ----------
-const MENU = {
-    oy: "🌙 Oy",
-    meteor: "🌠 Meteor",
-    discover: "🔭 Kashf qilish",
-    search: "🔍 Qidiruv",
-    apod: "🌌 Kunlik rasm",
-    settings: "⚙️ Sozlamalar",
-    feedback: "💬 Fikr bildirish",
-} as const;
-
-const MENU_TEXTS = new Set<string>(Object.values(MENU));
-
-const mainMenu = new Keyboard()
-    .text(MENU.oy).text(MENU.meteor).row()
-    .text(MENU.discover).text(MENU.search).row()
-    .text(MENU.apod).text(MENU.settings).row()
-    .text(MENU.feedback)
-    .resized();
+function mainMenu(lang: Lang) {
+    const m = (k: MenuKey) => menuLabel(lang, k);
+    return new Keyboard()
+        .text(m("oy")).text(m("meteor")).row()
+        .text(m("discover")).text(m("search")).row()
+        .text(m("apod")).text(m("settings")).row()
+        .text(m("feedback"))
+        .resized();
+}
 
 // ---------- Yordamchilar ----------
-async function settingsKeyboard(userId: number) {
+async function settingsKeyboard(userId: number, lang: Lang) {
     const active = new Set(await getUserTopics(userId));
     const kb = new InlineKeyboard();
-    for (const t of TOPICS) {
-        kb.text(`${active.has(t.key) ? "✅" : "⬜️"} ${t.label}`, `toggle:${t.key}`).row();
+    for (const tp of TOPICS) {
+        kb.text(
+            `${active.has(tp.key) ? "✅" : "⬜️"} ${topicLabel(lang, tp.key, tp.label)}`,
+            `toggle:${tp.key}`,
+        ).row();
     }
+    kb.text("🌐 Til / Язык / Language", "lang_menu");
     return kb;
 }
 
@@ -90,11 +115,11 @@ function isAdmin(ctx: Context): boolean {
 
 // Foydalanish jurnali uchun harakat nomini aniqlaydi
 function detectAction(ctx: Context): string | null {
-    const t = ctx.message?.text;
-    if (t) {
-        if (t.startsWith("/")) return "/" + t.slice(1).split(/[\s@]/)[0].toLowerCase();
-        const menu = Object.entries(MENU).find(([, label]) => label === t);
-        if (menu) return `menu:${menu[0]}`;
+    const text = ctx.message?.text;
+    if (text) {
+        if (text.startsWith("/")) return "/" + text.slice(1).split(/[\s@]/)[0].toLowerCase();
+        const menu = menuKeyOf(text);
+        if (menu) return `menu:${menu}`;
         return null; // oddiy matn yozilmaydi
     }
     const cb = ctx.callbackQuery?.data;
@@ -103,14 +128,15 @@ function detectAction(ctx: Context): string | null {
 }
 
 // ---------- Holatlar ----------
-const progress = new Map<string, number>(); // qidiruv: user|so'rov -> oxirgi sahifa
-const lastQuery = new Map<number, string>(); // "Yana" tugmasi uchun
+const progress = new Map<string, number>(); // qidiruv: user|so'rov -> oxirgi element raqami
+const lastQuery = new Map<number, string>(); // "Keyingisi" tugmasi uchun
 const awaitingSearch = new Set<number>(); // "/search" dan keyin matn kutilmoqda
 const awaitingFeedback = new Set<number>(); // "/feedback" dan keyin matn kutilmoqda
 
 // ---------- Qidiruv ----------
 async function runSearch(ctx: Context, q: string) {
     if (!ctx.from) return;
+    const lang = await langOf(ctx);
     try {
         await ctx.replyWithChatAction("upload_photo");
 
@@ -126,13 +152,13 @@ async function runSearch(ctx: Context, q: string) {
 
             if (!item) {
                 if (page === 1 || wrapped) {
-                    await ctx.reply(`"${q}" bo'yicha hech narsa topilmadi. Boshqa so'z bilan urinib ko'ring!`);
+                    await ctx.reply(t(lang, "search_none", { q }));
                     return;
                 }
                 // Hammasi ko'rib bo'lingan: boshidan boshlaymiz
                 wrapped = true;
                 page = 0;
-                await ctx.reply("Bu so'rov bo'yicha hammasini ko'rib chiqdingiz, boshidan boshlaymiz 🔄");
+                await ctx.reply(t(lang, "search_wrapped"));
                 continue;
             }
 
@@ -142,37 +168,36 @@ async function runSearch(ctx: Context, q: string) {
             const file = await downloadImage([item.mediumUrl, item.thumbUrl]);
             if (!file) continue; // rasm ochilmasa, keyingisiga o'tamiz
 
-            const { title, body } = await describeUz(item);
+            const { title, body } = await describeItem(item, lang);
             const caption = `🔍 ${title}${body ? `\n\n${body}` : ""}`.slice(0, 1000);
 
             lastQuery.set(ctx.from.id, q);
             await ctx.replyWithPhoto(file, {
                 caption,
-                reply_markup: new InlineKeyboard().text("➡️ Keyingisi", "more"),
+                reply_markup: new InlineKeyboard().text(t(lang, "search_next"), "more"),
             });
             return;
         }
 
-        await ctx.reply("Hozir rasm ochilmadi, birozdan keyin qayta urinib ko'ring.");
+        await ctx.reply(t(lang, "search_img_failed"));
     } catch (err) {
         console.error("Qidiruv xatosi: ", err);
-        await ctx.reply("Qidirib bo'lmadi, birozdan keyin qayta urinib ko'ring.");
+        await ctx.reply(t(lang, "search_error"));
     }
 }
 
 async function startSearch(ctx: Context) {
     if (ctx.from) awaitingSearch.add(ctx.from.id);
-    await ctx.reply("Nimani qidiramiz? So'zni yozing, masalan: qora tuynuk");
+    await ctx.reply(t(await langOf(ctx), "search_ask"));
 }
 
 // ---------- APOD ----------
 async function sendApod(ctx: Context, date?: string) {
+    const lang = await langOf(ctx);
     try {
         await ctx.replyWithChatAction("upload_photo");
         const apod = await getApod(date);
-
-        const title = apod.titleUz ?? apod.titleEn;
-        const text = apod.explanationUz ?? apod.explanationEn;
+        const { title, text } = await apodTextFor(apod, lang);
         const head = `🌌 ${title}\n📅 ${apod.date}`;
 
         if (apod.mediaType === "image") {
@@ -198,7 +223,7 @@ async function sendApod(ctx: Context, date?: string) {
                 const ok = await sendPhotoSafe(
                     ctx,
                     [pick.mediumUrl, pick.thumbUrl],
-                    `🌌 ${pick.title.slice(0, 200)}\n\nNASA'ning kunlik rasmi hozir vaqtincha ishlamayapti, shuning uchun arxivdan rasm yubordim.`,
+                    `🌌 ${pick.title.slice(0, 200)}${t(lang, "apod_fallback_note")}`,
                 );
                 if (ok) return;
             }
@@ -206,28 +231,28 @@ async function sendApod(ctx: Context, date?: string) {
             console.error("Zaxira ham ishlamadi:", fallbackErr);
         }
 
-        await ctx.reply("Hozir rasmni olib bo'lmadi, birozdan keyin qayta urinib ko'ring.");
+        await ctx.reply(t(lang, "apod_failed"));
     }
 }
 
-function discoverKeyboard() {
+// ---------- Kashf qilish ----------
+function discoverKeyboard(lang: Lang) {
     const kb = new InlineKeyboard();
     DISCOVER_CATEGORIES.forEach((c, i) => {
-        kb.text(c.label, `disc:${c.key}`);
+        kb.text(c.label[lang], `disc:${c.key}`);
         if (i % 2 === 1) kb.row();
     });
     return kb;
 }
 
 async function sendDiscoverMenu(ctx: Context) {
-    await ctx.reply(
-        "🔭 Nimani ko'rishni xohlaysiz?\nBirini tanlang, men rasm va qisqa tushuntirish yuboraman:",
-        { reply_markup: discoverKeyboard()},
-    )
+    const lang = await langOf(ctx);
+    await ctx.reply(t(lang, "disc_ask"), { reply_markup: discoverKeyboard(lang) });
 }
 
 async function sendDiscover(ctx: Context, key: DiscoveryKey) {
     if (!ctx.from) return;
+    const lang = await langOf(ctx);
     try {
         await ctx.replyWithChatAction("upload_photo");
 
@@ -236,49 +261,44 @@ async function sendDiscover(ctx: Context, key: DiscoveryKey) {
             const file = await downloadImage([item.mediumUrl, item.thumbUrl]);
             if (!file) continue;
 
-            const {title, body} = await describeUz(item);
+            const { title, body } = await describeItem(item, lang);
             const caption = `🔭 ${title}${body ? `\n\n${body}` : ""}`.slice(0, 1000);
 
             await ctx.replyWithPhoto(file, {
                 caption,
                 reply_markup: new InlineKeyboard()
-                    .text("➡️ Keyingisi", `disc:${key}`)
+                    .text(t(lang, "disc_next"), `disc:${key}`)
                     .row()
-                    .text("🔙 Kategoriyalar", "disc_menu"),
+                    .text(t(lang, "disc_back"), "disc_menu"),
             });
             markSeen(ctx.from.id, key, item.id);
             return;
         }
 
-        await ctx.reply("Hozir rasm topilmadi, boshqa kategoriyani sinab ko'ring", {
-            reply_markup: discoverKeyboard(),
-        });
-    }catch (err) {
+        await ctx.reply(t(lang, "disc_none"), { reply_markup: discoverKeyboard(lang) });
+    } catch (err) {
         console.error("Kashf xatosi: ", err);
-        await ctx.reply("Hozir olib bo'lmadi, birozdan so'ng urinib ko'ring");
+        await ctx.reply(t(lang, "disc_error"));
     }
 }
 
 // ---------- Sozlamalar ----------
-const SETTINGS_TEXT = "Qaysi mavzulardan xabar olishni xohlaysiz?\nBosib yoqing yoki o'chiring:";
-
 async function sendSettings(ctx: Context) {
     if (!ctx.from) return;
+    const lang = await langOf(ctx);
     const { user } = await upsertTelegramUser(ctx.from);
-    await ctx.reply(SETTINGS_TEXT, { reply_markup: await settingsKeyboard(user.id) });
+    await ctx.reply(t(lang, "settings_text"), { reply_markup: await settingsKeyboard(user.id, lang) });
 }
 
 // ---------- Fikr bildirish ----------
 async function startFeedback(ctx: Context) {
     if (ctx.from) awaitingFeedback.add(ctx.from.id);
-    await ctx.reply(
-        "💬 Fikringizni yozing: nima yoqdi, nima tushunarsiz bo'ldi yoki nima yetishmaydi. " +
-            "Men uni to'g'ridan-to'g'ri muallifga yetkazaman.",
-    );
+    await ctx.reply(t(await langOf(ctx), "fb_ask"));
 }
 
 async function saveFeedback(ctx: Context, text: string) {
     if (!ctx.from) return;
+    const lang = await langOf(ctx);
     await prisma.feedback.create({
         data: {
             telegramId: BigInt(ctx.from.id),
@@ -287,7 +307,7 @@ async function saveFeedback(ctx: Context, text: string) {
             text: text.slice(0, 2000),
         },
     });
-    await ctx.reply("Rahmat! Fikringiz qabul qilindi 🙏", { reply_markup: mainMenu });
+    await ctx.reply(t(lang, "fb_thanks"), { reply_markup: mainMenu(lang) });
 
     // Adminlarga darhol xabar
     const who = `${ctx.from.first_name ?? ""}${ctx.from.username ? ` (@${ctx.from.username})` : ""}`.trim();
@@ -319,8 +339,8 @@ export function createBot() {
             if (action) logUsage(ctx.from.id, action);
 
             // Buyruq yoki menyu tugmasi bosilsa, oldingi "matn kutilmoqda" bekor
-            const t = ctx.message?.text;
-            if (t && (t.startsWith("/") || MENU_TEXTS.has(t))) {
+            const text = ctx.message?.text;
+            if (text && (text.startsWith("/") || ALL_MENU_TEXTS.has(text))) {
                 awaitingSearch.delete(ctx.from.id);
                 awaitingFeedback.delete(ctx.from.id);
             }
@@ -337,52 +357,74 @@ export function createBot() {
             await subscribe(user.id, "apod");
         }
 
-        await ctx.reply(
-            `Salom, ${ctx.from.first_name ?? "do'st"}! 🚀\n\n` +
-                "Men har kuni kosmosdan qiziqarli yangiliklarni o'zbek tilida yuboraman: " +
-                "NASA'ning kunlik rasmi, Oy, meteor yomg'irlari va boshqalar.\n\n" +
-                "Pastdagi tugmalardan foydalaning. Qaysi mavzulardan xabar olishni " +
-                "⚙️ Sozlamalar orqali tanlang.",
-            { reply_markup: mainMenu },
-        );
+        const lang = await langOf(ctx);
+        await ctx.reply(t(lang, "start", { name: ctx.from.first_name ?? "👋" }), {
+            reply_markup: mainMenu(lang),
+        });
+
+        // Yangi foydalanuvchiga darhol til tanlash imkoni
+        if (isNew) await sendLangMenu(ctx);
+    });
+
+    // ----- Til -----
+    bot.command(["lang", "til"], sendLangMenu);
+    bot.callbackQuery("lang_menu", async (ctx) => {
+        await ctx.answerCallbackQuery();
+        await sendLangMenu(ctx);
+    });
+    bot.callbackQuery(/^lang:(uz|ru|en)$/, async (ctx) => {
+        const lang = ctx.match[1] as Lang;
+        await upsertTelegramUser(ctx.from); // foydalanuvchi bazada bo'lishi uchun
+        await setUserLang(ctx.from.id, lang);
+        await ctx.answerCallbackQuery();
+
+        try {
+            await ctx.editMessageReplyMarkup();
+        } catch {
+            // xabar allaqachon o'zgargan bo'lishi mumkin
+        }
+        // Yangi til menyusi eski klaviaturani almashtiradi
+        await ctx.reply(t(lang, "lang_changed"), { reply_markup: mainMenu(lang) });
     });
 
     bot.command("settings", sendSettings);
-    bot.hears(MENU.settings, sendSettings);
+    bot.hears(menuLabels("settings"), sendSettings);
 
     bot.callbackQuery(/^toggle:(.+)$/, async (ctx) => {
+        const lang = await langOf(ctx);
         const topic = ctx.match[1];
         if (!isTopic(topic)) {
-            return ctx.answerCallbackQuery({ text: "Noma'lum mavzu" });
+            return ctx.answerCallbackQuery({ text: t(lang, "unknown_topic") });
         }
 
         const { user } = await upsertTelegramUser(ctx.from);
         const enabled = await toggleTopic(user.id, topic);
 
-        await ctx.answerCallbackQuery({ text: enabled ? "Yoqildi ✅" : "O'chirildi" });
-        await ctx.editMessageReplyMarkup({ reply_markup: await settingsKeyboard(user.id) });
+        await ctx.answerCallbackQuery({ text: enabled ? t(lang, "toggled_on") : t(lang, "toggled_off") });
+        await ctx.editMessageReplyMarkup({ reply_markup: await settingsKeyboard(user.id, lang) });
     });
 
     // /apod            -> bugungi rasm
     // /apod 2024-05-12 -> o'sha sanadagi rasm
     bot.command("apod", async (ctx) => {
+        const lang = await langOf(ctx);
         const arg = ctx.match?.toString().trim();
         let date: string | undefined;
 
         if (arg) {
             if (!/^\d{4}-\d{2}-\d{2}$/.test(arg)) {
-                await ctx.reply("Sanani shunday yozing: /apod 2024-05-12");
+                await ctx.reply(t(lang, "apod_bad_date"));
                 return;
             }
             if (arg < "1995-06-16") {
-                await ctx.reply("APOD arxivi 1995-yil 16-iyundan boshlanadi.");
+                await ctx.reply(t(lang, "apod_too_old"));
                 return;
             }
             date = arg;
         }
         await sendApod(ctx, date);
     });
-    bot.hears(MENU.apod, (ctx) => sendApod(ctx));
+    bot.hears(menuLabels("apod"), (ctx) => sendApod(ctx));
 
     // /search qora tuynuk
     bot.command("search", async (ctx) => {
@@ -392,15 +434,15 @@ export function createBot() {
         if (ctx.from) awaitingSearch.delete(ctx.from.id);
         await runSearch(ctx, q);
     });
-    bot.hears(MENU.search, startSearch);
+    bot.hears(menuLabels("search"), startSearch);
 
-    // "Yana 5 ta" tugmasi: keyingi sahifa
+    // "Keyingisi" tugmasi: qidiruvning keyingi natijasi
     bot.callbackQuery("more", async (ctx) => {
         await ctx.answerCallbackQuery();
 
         const q = lastQuery.get(ctx.from.id);
         if (!q) {
-            return ctx.reply("Qidiruv topilmadi, /search bilan qaytadan boshlang.");
+            return ctx.reply(t(await langOf(ctx), "search_expired"));
         }
 
         // Eski tugmani olib tashlaymiz (ikki marta bosilmasin)
@@ -413,14 +455,16 @@ export function createBot() {
         await runSearch(ctx, q);
     });
 
+    // Oy va meteor hisobotlari hozircha o'zbekcha (2-bosqichda tarjima qilinadi)
     bot.command("moon", (ctx) => ctx.reply(moonReport()));
-    bot.hears(MENU.oy, (ctx) => ctx.reply(moonReport()));
+    bot.hears(menuLabels("oy"), (ctx) => ctx.reply(moonReport()));
 
     bot.command("meteor", (ctx) => ctx.reply(meteorReport()));
-    bot.hears(MENU.meteor, (ctx) => ctx.reply(meteorReport()));
+    bot.hears(menuLabels("meteor"), (ctx) => ctx.reply(meteorReport()));
 
-    bot.command("discover", sendDiscoverMenu);
-    bot.hears(MENU.discover, sendDiscoverMenu);
+    // Kashf qilish
+    bot.command(["discover", "kashf"], sendDiscoverMenu);
+    bot.hears(menuLabels("discover"), sendDiscoverMenu);
 
     bot.callbackQuery("disc_menu", async (ctx) => {
         await ctx.answerCallbackQuery();
@@ -430,16 +474,17 @@ export function createBot() {
     bot.callbackQuery(/^disc:(.+)$/, async (ctx) => {
         const key = ctx.match[1];
         if (!isDiscoveryKey(key)) {
-            return ctx.answerCallbackQuery({ text: "Noma'lum kategoriya"});
+            console.warn("Noma'lum kashf kategoriyasi:", key);
+            return ctx.answerCallbackQuery({ text: t(await langOf(ctx), "disc_unknown") });
         }
         await ctx.answerCallbackQuery();
 
+        // Eski rasmdagi tugmalarni olib tashlaymiz (ikki marta bosilmasin)
         try {
             await ctx.editMessageReplyMarkup();
-        }catch {
+        } catch {
             // allaqachon o'zgargan bo'lishi mumkin
         }
-
         await sendDiscover(ctx, key);
     });
 
@@ -453,22 +498,12 @@ export function createBot() {
             await startFeedback(ctx);
         }
     });
-    bot.hears(MENU.feedback, startFeedback);
+    bot.hears(menuLabels("feedback"), startFeedback);
 
-    bot.command("help", (ctx) =>
-        ctx.reply(
-            "/start - boshlash\n" +
-                "/apod - bugungi kosmik rasm\n" +
-                "/apod 2024-05-12 - o'sha kundagi rasm\n" +
-                "/search qora tuynuk - kosmik arxivdan qidirish\n" +
-                "/moon - Oy fazasi va chiqish/botish vaqti\n" +
-                "/meteor - meteor yomg'irlari taqvimi\n" +
-                "/discover - sayyora, galaktika, yulduzlarni kashf qilish\n" +
-                "/settings - obuna mavzularini tanlash\n" +
-                "/feedback - fikr bildirish",
-            { reply_markup: mainMenu },
-        ),
-    );
+    bot.command("help", async (ctx) => {
+        const lang = await langOf(ctx);
+        await ctx.reply(t(lang, "help"), { reply_markup: mainMenu(lang) });
+    });
 
     // ----- Admin: foydalanish statistikasi (oxirgi 7 kun) -----
     bot.command("usage", async (ctx) => {
@@ -548,9 +583,8 @@ export function createBot() {
 // Tushunarsiz xabarlarga javob. Boshqa barcha handlerlardan KEYIN (ya'ni
 // setupJobs dan keyin) ulanadi, aks holda admin /run buyrug'ini ham to'sib qo'yadi.
 export function registerFallback(bot: Bot) {
-    bot.on("message:text", (ctx) =>
-        ctx.reply("Tushunmadim 🤔\nPastdagi tugmalardan foydalaning yoki /help ni bosing.", {
-            reply_markup: mainMenu,
-        }),
-    );
+    bot.on("message:text", async (ctx) => {
+        const lang = await langOf(ctx);
+        await ctx.reply(t(lang, "fallback"), { reply_markup: mainMenu(lang) });
+    });
 }

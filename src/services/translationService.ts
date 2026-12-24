@@ -2,14 +2,18 @@ import { createHash } from "crypto";
 import { prisma } from "../db/prisma";
 import { env } from "../config/env";
 
-export type TargetLang = "uz" | "en";
+export type TargetLang = "uz" | "ru" | "en" ;
 
 const PROMPTS: Record<TargetLang, string> = {
   uz:
     "Sen tarjimonsan. Berilgan inglizcha matnni oddiy, tushunarli o'zbek tiliga (lotin yozuvida) tarjima qil. " +
     "Ilmiy nomlar, raqamlar va o'lchov birliklarini saqla. Faqat tarjimani qaytar, izoh yozma.",
+  ru:
+    "You are a translator. Translate the given English text into clear, natural Russian. " +
+    "Keep scientific names, numbers and units. Return only the translation, no comments.",
+  // Qidiruv so'rovini inglizchaga o'giradi (o'zbek yoki rus tilidan)
   en:
-    "You translate a short search query about space and astronomy from Uzbek into English. " +
+    "You translate a short search query about space and astronomy from Uzbek or Russian into English. " +
     "If it is already English, return it unchanged. Return only a few English keywords, one line, no explanation.",
 };
 

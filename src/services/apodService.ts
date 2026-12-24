@@ -2,6 +2,7 @@ import type { ApodCache } from "@prisma/client";
 import { prisma } from "../db/prisma";
 import { fetchApodfromNasa, type NasaApod } from "./nasaService";
 import { translateText } from "./translationService";
+import type { Lang } from "../config/i18n";
 
 export function todayInEastern(): string {
     return new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
@@ -101,4 +102,30 @@ export async function getApod(date?: string): Promise<ApodCache> {
             throw err;
         }
     }
+}
+
+const ruInflight = new Map<string, Promise<{ title: string; text: string }>>();
+
+// APOD matnini foydalanuvchi tilida qaytaradi
+export async function apodTextFor(row: ApodCache, lang: Lang): Promise<{ title: string; text: string }> {
+    if (lang === "en") return { title: row.titleEn, text: row.explanationEn };
+    if (lang === "uz") {
+        return { title: row.titleUz ?? row.titleEn, text: row.explanationUz ?? row.explanationEn };
+    }
+
+    // ru: bir vaqtda ko'p so'rov bo'lsa, tarjima bir marta ketadi; natija TranslationCache da
+    let p = ruInflight.get(row.date);
+    if (!p) {
+        p = Promise.all([
+            translateText(row.titleEn, "ru"),
+            translateText(row.explanationEn, "ru"),
+        ])
+            .then(([title, text]) => ({
+                title: title ?? row.titleEn,
+                text: text ?? row.explanationEn,
+            }))
+            .finally(() => ruInflight.delete(row.date));
+        ruInflight.set(row.date, p);
+    }
+    return p;
 }
