@@ -13,6 +13,7 @@ model User {
     firstName     String?
     username      String?
     languageCode  String?
+    language      String   @default("uz")
     isBlocked     Boolean  @default(false)
     isAdmin       Boolean  @default(false)
     createdAt     DateTime @default(now())
