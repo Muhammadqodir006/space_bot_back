@@ -455,12 +455,12 @@ export function createBot() {
         await runSearch(ctx, q);
     });
 
-    // Oy va meteor hisobotlari hozircha o'zbekcha (2-bosqichda tarjima qilinadi)
-    bot.command("moon", (ctx) => ctx.reply(moonReport()));
-    bot.hears(menuLabels("oy"), (ctx) => ctx.reply(moonReport()));
+        // Oy va meteor hisobotlari endi foydalanuvchi tilida
+    bot.command("moon", async (ctx) => ctx.reply(moonReport(await langOf(ctx))));
+    bot.hears(menuLabels("oy"), async (ctx) => ctx.reply(moonReport(await langOf(ctx))));
 
-    bot.command("meteor", (ctx) => ctx.reply(meteorReport()));
-    bot.hears(menuLabels("meteor"), (ctx) => ctx.reply(meteorReport()));
+    bot.command("meteor", async (ctx) => ctx.reply(meteorReport(await langOf(ctx))));
+    bot.hears(menuLabels("meteor"), async (ctx) => ctx.reply(meteorReport(await langOf(ctx))));
 
     // Kashf qilish
     bot.command(["discover", "kashf"], sendDiscoverMenu);

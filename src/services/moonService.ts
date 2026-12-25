@@ -1,4 +1,5 @@
 import * as SunCalc from "suncalc";
+import type { Lang } from "../config/i18n";
 
 // Toshkent
 const LAT = 41.2995;
@@ -6,21 +7,86 @@ const LNG = 69.2401;
 const TZ_OFFSET_MS = 5 * 3600 * 1000; // UTC+5, yozgi/qishki vaqt yo'q
 const DAY = 24 * 3600 * 1000;
 
-export const MONTHS = [
-    "yanvar", "fevral", "mart", "aprel", "may", "iyun",
-    "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr",
-];
+export const MONTHS: Record<Lang, string[]> = {
+    uz: [
+        "yanvar", "fevral", "mart", "aprel", "may", "iyun",
+        "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr",
+    ],
+    ru: [
+        "января", "февраля", "марта", "апреля", "мая", "июня",
+        "июля", "августа", "сентября", "октября", "ноября", "декабря",
+    ],
+    en: [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December",
+    ],
+};
 
-function phaseInfo(p: number): { emoji: string; name: string } {
-    if (p < 0.03 || p >= 0.97) return { emoji: "🌑", name: "Yangi oy" };
-    if (p < 0.22) return { emoji: "🌒", name: "O'sayotgan hilol" };
-    if (p < 0.28) return { emoji: "🌓", name: "Birinchi chorak" };
-    if (p < 0.47) return { emoji: "🌔", name: "O'sayotgan oy" };
-    if (p < 0.53) return { emoji: "🌕", name: "To'lin oy" };
-    if (p < 0.72) return { emoji: "🌖", name: "Kamayayotgan oy" };
-    if (p < 0.78) return { emoji: "🌗", name: "Oxirgi chorak" };
-    return { emoji: "🌘", name: "Kamayayotgan hilol" };
+// "3-yanvar" / "3 января" / "January 3"
+export function fmtMonthDay(lang: Lang, monthIndex: number, day: number): string {
+    const m = MONTHS[lang][monthIndex];
+    if (lang === "uz") return `${day}-${m}`;
+    if (lang === "ru") return `${day} ${m}`;
+    return `${m} ${day}`;
 }
+
+const PHASE_NAMES: Record<Lang, string[]> = {
+    uz: [
+        "Yangi oy", "O'sayotgan hilol", "Birinchi chorak", "O'sayotgan oy",
+        "To'lin oy", "Kamayayotgan oy", "Oxirgi chorak", "Kamayayotgan hilol",
+    ],
+    ru: [
+        "Новолуние", "Растущий серп", "Первая четверть", "Растущая Луна",
+        "Полнолуние", "Убывающая Луна", "Последняя четверть", "Убывающий серп",
+    ],
+    en: [
+        "New Moon", "Waxing crescent", "First quarter", "Waxing gibbous",
+        "Full Moon", "Waning gibbous", "Last quarter", "Waning crescent",
+    ],
+};
+
+const PHASE_EMOJI = ["🌑", "🌒", "🌓", "🌔", "🌕", "🌖", "🌗", "🌘"];
+
+function phaseIndex(p: number): number {
+    if (p < 0.03 || p >= 0.97) return 0;
+    if (p < 0.22) return 1;
+    if (p < 0.28) return 2;
+    if (p < 0.47) return 3;
+    if (p < 0.53) return 4;
+    if (p < 0.72) return 5;
+    if (p < 0.78) return 6;
+    return 7;
+}
+
+const LABELS: Record<
+    Lang,
+    { lit: string; rise: string; set: string; tz: string; full: string; fresh: string }
+> = {
+    uz: {
+        lit: "Yoritilgan qismi",
+        rise: "Oy chiqishi",
+        set: "Oy botishi",
+        tz: "(Toshkent vaqti bilan)",
+        full: "Keyingi to'lin oy",
+        fresh: "Keyingi yangi oy",
+    },
+    ru: {
+        lit: "Освещённая часть",
+        rise: "Восход Луны",
+        set: "Заход Луны",
+        tz: "(по времени Ташкента)",
+        full: "Следующее полнолуние",
+        fresh: "Следующее новолуние",
+    },
+    en: {
+        lit: "Illuminated",
+        rise: "Moonrise",
+        set: "Moonset",
+        tz: "(Tashkent time)",
+        full: "Next full moon",
+        fresh: "Next new moon",
+    },
+};
 
 // Toshkent sanasi bo'yicha bugungi kunning boshlanishi (UTC ms)
 function tashkentDayStart(now: Date): number {
@@ -36,9 +102,9 @@ function fmtTime(d: Date | null): string {
     return `${hh}:${mm}`;
 }
 
-function fmtDate(d: Date): string {
+function fmtDate(d: Date, lang: Lang): string {
     const t = new Date(d.getTime() + TZ_OFFSET_MS);
-    return `${t.getUTCDate()}-${MONTHS[t.getUTCMonth()]}`;
+    return fmtMonthDay(lang, t.getUTCMonth(), t.getUTCDate());
 }
 
 function moonRiseSet(now: Date): { rise: Date | null; set: Date | null } {
@@ -73,21 +139,22 @@ function nextPhase(now: Date, kind: "full" | "new"): Date | null {
     return null;
 }
 
-export function moonReport(now: Date = new Date()): string {
+export function moonReport(lang: Lang = "uz", now: Date = new Date()): string {
     const ill = SunCalc.getMoonIllumination(now);
-    const info = phaseInfo(ill.phase);
+    const idx = phaseIndex(ill.phase);
     const percent = Math.round(ill.fraction * 100);
     const { rise, set } = moonRiseSet(now);
     const full = nextPhase(now, "full");
     const fresh = nextPhase(now, "new");
+    const L = LABELS[lang];
 
     return (
-        `${info.emoji} ${info.name}\n` +
-        `💡 Yoritilgan qismi: ${percent}%\n\n` +
-        `🌙 Oy chiqishi: ${fmtTime(rise)}\n` +
-        `🌘 Oy botishi: ${fmtTime(set)}\n` +
-        `(Toshkent vaqti bilan)\n\n` +
-        `🌕 Keyingi to'lin oy: ${full ? fmtDate(full) : "—"}\n` +
-        `🌑 Keyingi yangi oy: ${fresh ? fmtDate(fresh) : "—"}`
+        `${PHASE_EMOJI[idx]} ${PHASE_NAMES[lang][idx]}\n` +
+        `💡 ${L.lit}: ${percent}%\n\n` +
+        `🌙 ${L.rise}: ${fmtTime(rise)}\n` +
+        `🌘 ${L.set}: ${fmtTime(set)}\n` +
+        `${L.tz}\n\n` +
+        `🌕 ${L.full}: ${full ? fmtDate(full, lang) : "—"}\n` +
+        `🌑 ${L.fresh}: ${fresh ? fmtDate(fresh, lang) : "—"}`
     );
 }

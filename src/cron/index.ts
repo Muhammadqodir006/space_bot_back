@@ -2,9 +2,11 @@ import { Bot, GrammyError } from "grammy";
 import * as cron from "node-cron";
 import { env } from "../config/env";
 import { broadcast, markNotified, BroadcastResult } from "../services/broadcastService";
-import { getApod } from "../services/apodService";
+import { apodTextFor, getApod } from "../services/apodService";
 import { moonReport } from "../services/moonService";
 import { meteorReminder, meteorReport } from "../services/meteorService";
+import { getUserLang } from "../services/userService";
+import { LANGS, type Lang } from "../config/i18n";
 
 const TIMEZONE = "Asia/Tashkent";
 
@@ -21,6 +23,11 @@ async function notifyAdmins(bot: Bot, text: string) {
     }
 }
 
+// Foydalanuvchi tili (xotirada keshlanadi, bazaga faqat birinchi marta boriladi)
+function chatLang(chatId: number | string | bigint): Promise<Lang> {
+    return getUserLang(Number(chatId));
+}
+
 async function apodJob(bot: Bot, onlyChatId?: number): Promise<BroadcastResult | null> {
     const apod = await getApod();
 
@@ -30,11 +37,18 @@ async function apodJob(bot: Bot, onlyChatId?: number): Promise<BroadcastResult |
         return null;
     }
 
-    const title = apod.titleUz ?? apod.titleEn;
-    const head = `🌌 ${title}\n📅 ${apod.date}`;
-    const body =
-        (apod.explanationUz ?? apod.explanationEn).slice(0, 3900) +
-        (apod.copyright ? `\n\n© ${apod.copyright}` : "");
+    // Har til uchun matn bir marta tayyorlanadi (ruscha tarjima ham bir marta, keshlanadi)
+    const credit = apod.copyright ? `\n\n© ${apod.copyright}` : "";
+    const entries = await Promise.all(
+        LANGS.map(async (lang) => {
+            const { title, text } = await apodTextFor(apod, lang);
+            return [
+                lang,
+                { head: `🌌 ${title}\n📅 ${apod.date}`, body: text.slice(0, 3900) + credit },
+            ] as const;
+        }),
+    );
+    const texts = Object.fromEntries(entries) as Record<Lang, { head: string; body: string }>;
 
     // Birinchi yuborishda Telegram file_id beradi, qolganlarga shuni ishlatamiz (tezroq)
     let fileId: string | undefined;
@@ -42,6 +56,8 @@ async function apodJob(bot: Bot, onlyChatId?: number): Promise<BroadcastResult |
     return broadcast(
         "apod",
         async (chatId) => {
+            const { head, body } = texts[await chatLang(chatId)];
+
             if (apod.mediaType === "image") {
                 try {
                     const msg = await bot.api.sendPhoto(chatId, fileId ?? apod.url, { caption: head });
@@ -64,20 +80,44 @@ async function apodJob(bot: Bot, onlyChatId?: number): Promise<BroadcastResult |
 async function meteorJob(bot: Bot, onlyChatId?: number): Promise<BroadcastResult | null> {
     // Test rejimida eslatma bo'lmasa ham to'liq taqvimni yuboramiz
     if (onlyChatId) {
-        const text = meteorReminder()?.text ?? meteorReport();
-        return broadcast("meteor", (id) => bot.api.sendMessage(id, text).then(() => undefined), onlyChatId);
+        const reminder = meteorReminder();
+        return broadcast(
+            "meteor",
+            async (id) => {
+                const lang = await chatLang(id);
+                await bot.api.sendMessage(id, reminder?.texts[lang] ?? meteorReport(lang));
+            },
+            onlyChatId,
+        );
     }
 
     const reminder = meteorReminder();
     if (!reminder) return null; // bugun eslatma kerak emas
     if (!(await markNotified("meteor", reminder.key))) return null;
 
-    return broadcast("meteor", (id) => bot.api.sendMessage(id, reminder.text).then(() => undefined));
+    return broadcast("meteor", async (id) => {
+        await bot.api.sendMessage(id, reminder.texts[await chatLang(id)]);
+    });
 }
 
+const MOON_TITLE: Record<Lang, string> = {
+    uz: "🌙 Haftalik Oy xabari",
+    ru: "🌙 Лунный дайджест недели",
+    en: "🌙 Weekly Moon update",
+};
+
 async function moonJob(bot: Bot, onlyChatId?: number): Promise<BroadcastResult | null> {
-    const text = `🌙 Haftalik Oy xabari\n\n${moonReport()}`;
-    return broadcast("moon", (id) => bot.api.sendMessage(id, text).then(() => undefined), onlyChatId);
+    const texts = Object.fromEntries(
+        LANGS.map((lang) => [lang, `${MOON_TITLE[lang]}\n\n${moonReport(lang)}`]),
+    ) as Record<Lang, string>;
+
+    return broadcast(
+        "moon",
+        async (id) => {
+            await bot.api.sendMessage(id, texts[await chatLang(id)]);
+        },
+        onlyChatId,
+    );
 }
 
 // Ishni ishga tushiradi va natijani matn ko'rinishida qaytaradi
