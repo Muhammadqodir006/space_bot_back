@@ -21,6 +21,7 @@ const uz = {
     menu_apod: "🌌 Kunlik rasm",
     menu_settings: "⚙️ Sozlamalar",
     menu_feedback: "💬 Fikr bildirish",
+    menu_sky: "🌃 Tungi osmon",
 
     start:
         "Salom, {name}! 🚀\n\n" +
@@ -66,6 +67,7 @@ const uz = {
         "/apod 2024-05-12 - o'sha kundagi rasm\n" +
         "/search qora tuynuk - kosmik arxivdan qidirish\n" +
         "/discover - sayyora, galaktika, yulduzlarni kashf qilish\n" +
+        "/sky - bu kecha osmonda nima ko'rinadi\n" +
         "/moon - Oy fazasi va chiqish/botish vaqti\n" +
         "/meteor - meteor yomg'irlari taqvimi\n" +
         "/settings - obuna mavzularini tanlash\n" +
@@ -84,6 +86,7 @@ const ru: Record<Key, string> = {
     menu_apod: "🌌 Снимок дня",
     menu_settings: "⚙️ Настройки",
     menu_feedback: "💬 Отзыв",
+    menu_sky: "🌃 Ночное небо",
 
     start:
         "Привет, {name}! 🚀\n\n" +
@@ -128,6 +131,7 @@ const ru: Record<Key, string> = {
         "/apod 2024-05-12 - снимок за эту дату\n" +
         "/search чёрная дыра - поиск в архиве\n" +
         "/discover - открывать планеты, галактики, звёзды\n" +
+        "/sky - что видно на небе этой ночью\n" +
         "/moon - фаза Луны, восход и заход\n" +
         "/meteor - календарь метеорных потоков\n" +
         "/settings - выбрать темы рассылки\n" +
@@ -144,6 +148,7 @@ const en: Record<Key, string> = {
     menu_apod: "🌌 Picture of the day",
     menu_settings: "⚙️ Settings",
     menu_feedback: "💬 Feedback",
+    menu_sky: "🌃 Night sky",
 
     start:
         "Hi, {name}! 🚀\n\n" +
@@ -188,6 +193,7 @@ const en: Record<Key, string> = {
         "/apod 2024-05-12 - picture for that date\n" +
         "/search black hole - search the space archive\n" +
         "/discover - explore planets, galaxies, stars\n" +
+        "sky - what's visible in tonight's sky\n" +
         "/moon - Moon phase, rise and set times\n" +
         "/meteor - meteor shower calendar\n" +
         "/settings - choose topics\n" +
@@ -207,8 +213,8 @@ export function t(lang: Lang, key: Key, vars?: Record<string, string | number>):
 }
 
 // ---------- Menyu tugmalari ----------
-export type MenuKey = "oy" | "meteor" | "discover" | "search" | "apod" | "settings" | "feedback";
-export const MENU_KEYS: MenuKey[] = ["oy", "meteor", "discover", "search", "apod", "settings", "feedback"];
+export type MenuKey = "oy" | "meteor" | "discover" | "search" | "apod" | "settings" | "feedback" | "sky";
+export const MENU_KEYS: MenuKey[] = ["oy", "meteor", "discover", "search", "apod", "settings", "feedback", "sky"];
 
 export function menuLabel(lang: Lang, key: MenuKey): string {
     return t(lang, `menu_${key}` as Key);

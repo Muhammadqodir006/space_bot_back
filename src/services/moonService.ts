@@ -158,3 +158,11 @@ export function moonReport(lang: Lang = "uz", now: Date = new Date()): string {
         `🌑 ${L.fresh}: ${fresh ? fmtDate(fresh, lang) : "—"}`
     );
 }
+
+export function moonBrief(lang: Lang = "uz", now: Date = new Date()): string {
+    const ill = SunCalc.getMoonIllumination(now);
+    const idx = phaseIndex(ill.phase);
+    const percent = Math.round(ill.fraction * 100);
+    const {rise, set} = moonRiseSet(now);
+    return `${PHASE_EMOJI[idx]} ${PHASE_NAMES[lang][idx]}, ${percent}% · ↑ ${fmtTime(rise)} ↓ ${fmtTime(set)}`;
+}

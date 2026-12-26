@@ -29,6 +29,7 @@ import {
     pickCandidates,
     type DiscoveryKey,
 } from "../services/discoverService";
+import { skyReport } from "../services/astroService";
 
 // ---------- Til ----------
 function langOf(ctx: Context): Promise<Lang> {
@@ -55,7 +56,7 @@ function mainMenu(lang: Lang) {
         .text(m("oy")).text(m("meteor")).row()
         .text(m("discover")).text(m("search")).row()
         .text(m("apod")).text(m("settings")).row()
-        .text(m("feedback"))
+        .text(m("sky")).text(m("feedback"))
         .resized();
 }
 
@@ -461,6 +462,9 @@ export function createBot() {
 
     bot.command("meteor", async (ctx) => ctx.reply(meteorReport(await langOf(ctx))));
     bot.hears(menuLabels("meteor"), async (ctx) => ctx.reply(meteorReport(await langOf(ctx))));
+
+    bot.command("sky", async (ctx) => ctx.reply(skyReport(await langOf(ctx))));
+    bot.hears(menuLabels("sky"), async (ctx) => ctx.reply(skyReport(await langOf(ctx))));
 
     // Kashf qilish
     bot.command(["discover", "kashf"], sendDiscoverMenu);
